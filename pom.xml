@@ -22,7 +22,7 @@
         <archunit.version>1.5.1</archunit.version>
         <springdoc.version>2.8.13</springdoc.version>
         <!-- Number of the lab whose project rules are active. -->
-        <lab>3</lab>
+        <lab>4</lab>
     </properties>
 
     <dependencies>
