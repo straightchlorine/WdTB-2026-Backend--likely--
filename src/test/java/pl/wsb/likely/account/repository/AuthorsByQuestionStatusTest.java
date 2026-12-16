@@ -22,7 +22,7 @@ class AuthorsByQuestionStatusTest {
     @Sql("/sql/questions-by-other-authors.sql")
     @DisplayName(
             "P2 Which authors have at least one question with a given status (e.g. RESOLVED)? Each"
-                + " author once.")
+                    + " author once.")
     void authorsOfResolvedQuestionsOnce() {
         List<UserAccount> found = accounts.authorsWithStatus(QuestionStatus.RESOLVED);
 

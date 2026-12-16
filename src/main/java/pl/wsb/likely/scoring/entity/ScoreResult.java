@@ -19,11 +19,8 @@ import pl.wsb.likely.market.entity.Question;
 import java.math.BigDecimal;
 
 /**
- * The Brier score of one player in one resolved question. Ranking of players would be built from
- * these rows.
- *
- * <p>Many scores point to one player (account) and many to one question; a player has at most one
- * score per question.
+ * The Brier score of one player in one resolved question. A player has at most one score per
+ * question.
  *
  * <p>There is no scoring time: a score is created when its question is resolved, so the time is
  * {@code resolution.resolved_at}.
@@ -50,11 +47,10 @@ public class ScoreResult {
     @JoinColumn(name = "question_id")
     private Question question;
 
-    // YES probability assigned to the player:
-    // the price after their last trade (highest id), clamped to 0.5 on the side of their net
-    // position:
-    // (net YES: max(0.5, price), otherwise min(0.5, price)).
-    // This way a player who bought NO does not get a YES forecast just because the price was high.
+    // YES probability assigned to the player: the price after their last trade (highest id),
+    // clamped to 0.5 on the side of their net position.
+    // Net YES gives max(0.5, price), otherwise min(0.5, price). So a player who bought NO does not
+    // get a YES forecast just because the price was high.
     @Column(name = "forecast", nullable = false, precision = 9, scale = 6)
     private BigDecimal forecast;
 
@@ -66,10 +62,18 @@ public class ScoreResult {
 
     public ScoreResult(
             UserAccount account, Question question, BigDecimal forecast, BigDecimal brier) {
+        if (isOutsideUnit(forecast) || isOutsideUnit(brier)) {
+            throw new IllegalArgumentException("forecast and brier must be between 0 and 1");
+        }
+
         this.account = account;
         this.question = question;
         this.forecast = forecast;
         this.brier = brier;
+    }
+
+    private static boolean isOutsideUnit(BigDecimal value) {
+        return value.signum() < 0 || value.compareTo(BigDecimal.ONE) > 0;
     }
 
     public Long getId() {

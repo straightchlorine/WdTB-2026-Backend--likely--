@@ -37,8 +37,6 @@ import java.util.List;
 @Entity
 @Table(name = "question")
 // b > 0, since the LMSR formula divides by b.
-// Shares are never negative.
-// A question cannot close before it is created.
 @Check(
         name = "ck_question",
         constraints =
@@ -49,8 +47,6 @@ public class Question {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // The account that created the question (many questions -> one account).
-    // LAZY: the account is read from the db only when it is actually used.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "creator_id")
     private UserAccount creator;
@@ -91,6 +87,10 @@ public class Question {
             LocalDateTime closeAt,
             BigDecimal liquidityB,
             LocalDateTime createdAt) {
+        if (liquidityB.signum() <= 0 || !closeAt.isAfter(createdAt)) {
+            throw new IllegalArgumentException("b must be positive and closeAt after createdAt");
+        }
+
         this.creator = creator;
         this.title = title;
         this.description = description;
@@ -130,6 +130,36 @@ public class Question {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    /** The status as the player sees it: an OPEN question whose close time has passed is CLOSED. */
+    public QuestionStatus effectiveStatus(LocalDateTime now) {
+        if (status == QuestionStatus.OPEN && !closeAt.isAfter(now)) {
+            return QuestionStatus.CLOSED;
+        }
+
+        return status;
+    }
+
+    /** Moves the market by one buy. The caller has already checked the status. */
+    public void buy(Outcome side, BigDecimal shares) {
+        market.add(side, shares);
+    }
+
+    public void resolve() {
+        finish(QuestionStatus.RESOLVED);
+    }
+
+    public void cancel() {
+        finish(QuestionStatus.CANCELLED);
+    }
+
+    private void finish(QuestionStatus target) {
+        if (status == QuestionStatus.RESOLVED || status == QuestionStatus.CANCELLED) {
+            throw new IllegalStateException("question is already " + status);
+        }
+
+        status = target;
     }
 
     public long getVersion() {

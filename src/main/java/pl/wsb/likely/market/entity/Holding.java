@@ -14,6 +14,7 @@ import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.Check;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /**
  * A player's position in one question. It joins wallet and question (N:M).
@@ -25,8 +26,6 @@ import java.math.BigDecimal;
  *
  * <p>The shares (YES/NO) equal the sum of the player's {@code Trade}s in this question. Kept here
  * so settlement does not have to sum the whole history.
- *
- * <p>Shares (YES/NO) would grow with each {@code Trade} row added.
  */
 @Entity
 @Table(
@@ -68,8 +67,41 @@ public class Holding {
     public Holding(Wallet wallet, Question question) {
         this.wallet = wallet;
         this.question = question;
-        this.sharesYes = BigDecimal.ZERO;
-        this.sharesNo = BigDecimal.ZERO;
+        this.sharesYes = new BigDecimal("0.0000");
+        this.sharesNo = new BigDecimal("0.0000");
+    }
+
+    public void add(Outcome side, BigDecimal shares) {
+        if (shares.signum() <= 0) {
+            throw new IllegalArgumentException("shares must be positive");
+        }
+
+        if (side == Outcome.YES) {
+            sharesYes = sharesYes.add(shares).setScale(4, RoundingMode.UNNECESSARY);
+        } else {
+            sharesNo = sharesNo.add(shares).setScale(4, RoundingMode.UNNECESSARY);
+        }
+    }
+
+    /** Records what the question paid out (or refunded) to this player. Only once. */
+    public void settle(BigDecimal amount) {
+        if (payout != null) {
+            throw new IllegalStateException("holding is already settled");
+        }
+        if (amount.signum() < 0) {
+            throw new IllegalArgumentException("payout cannot be negative");
+        }
+
+        payout = amount;
+    }
+
+    /** True when the player holds more shares on one side than on the other. */
+    public boolean hasNetPosition() {
+        return sharesYes.compareTo(sharesNo) != 0;
+    }
+
+    public boolean isNetYes() {
+        return sharesYes.compareTo(sharesNo) > 0;
     }
 
     public Long getId() {
