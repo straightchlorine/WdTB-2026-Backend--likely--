@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import pl.wsb.likely.market.application.QuestionService;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/reports")
 public class ReportController {
@@ -19,5 +21,10 @@ public class ReportController {
     @GetMapping("/status-counts")
     public StatusCountsResponse statusCounts() {
         return StatusCountsResponse.from(questions.statusCounts());
+    }
+
+    @GetMapping("/volume")
+    public List<QuestionVolumeResponse> volume() {
+        return questions.volumeByQuestion().stream().map(QuestionVolumeResponse::from).toList();
     }
 }

@@ -40,13 +40,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    // Spring takes the HTTP status from the ProblemDetail and answers application/problem+json.
     @ExceptionHandler(DomainException.class)
-    ResponseEntity<Object> domain(DomainException ex, WebRequest request) {
+    ProblemDetail domain(DomainException ex, WebRequest request) {
         ErrorCode code = ex.getCode();
         List<Map<String, String>> errors =
                 ex.getField() == null ? null : List.of(error(ex.getField(), ex.getMessage()));
 
-        return problem(code, code.status(), ex.getMessage(), errors, request);
+        return problemDetail(code, code.status(), ex.getMessage(), errors, request);
     }
 
     @ExceptionHandler({
@@ -195,6 +196,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             String detail,
             List<Map<String, String>> errors,
             WebRequest request) {
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problemDetail(code, status, detail, errors, request));
+    }
+
+    private ProblemDetail problemDetail(
+            ErrorCode code,
+            HttpStatus status,
+            String detail,
+            List<Map<String, String>> errors,
+            WebRequest request) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
         pd.setInstance(URI.create(path(request)));
         pd.setProperty("code", code.name());
@@ -203,9 +215,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             pd.setProperty("errors", errors);
         }
 
-        return ResponseEntity.status(status)
-                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .body(pd);
+        return pd;
     }
 
     private static Map<String, String> error(String field, String message) {
