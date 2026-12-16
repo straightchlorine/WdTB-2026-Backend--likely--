@@ -18,7 +18,7 @@ class VolumeByQuestionTest {
     @Test
     @DisplayName(
             "P3 Which questions attract the most volume? Title, number of trades and total amount,"
-                + " largest first.")
+                    + " largest first.")
     void volumePerQuestionLargestFirst() {
         List<QuestionVolume> rows = trades.volumeByQuestion();
 

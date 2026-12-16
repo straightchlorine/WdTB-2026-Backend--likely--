@@ -30,16 +30,13 @@ import java.time.LocalDateTime;
 @Check(name = "ck_wallet", constraints = "balance >= 0")
 public class Wallet {
 
-    // Everyone starts with the same amount, so this is a constant.
     public static final BigDecimal STARTING_BALANCE = new BigDecimal("1000.0000");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // The account that owns the wallet (one wallet <-> one account).
-    // The FK is here; unique, so an account cannot open a second wallet.
-    // UserAccount has no field pointing back, so the account class stays unchanged.
+    // The foreign key is unique, so an account cannot open a second wallet.
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "account_id", unique = true)
     private UserAccount account;
@@ -60,6 +57,28 @@ public class Wallet {
         this.account = account;
         this.balance = STARTING_BALANCE;
         this.createdAt = createdAt;
+    }
+
+    /** Takes points off the balance. It throws if the balance is lower than the amount. */
+    public void debit(BigDecimal amount) {
+        requirePositive(amount);
+        if (amount.compareTo(balance) > 0) {
+            throw new IllegalStateException("balance is lower than " + amount);
+        }
+
+        balance = balance.subtract(amount);
+    }
+
+    public void credit(BigDecimal amount) {
+        requirePositive(amount);
+
+        balance = balance.add(amount);
+    }
+
+    private static void requirePositive(BigDecimal amount) {
+        if (amount.signum() <= 0) {
+            throw new IllegalArgumentException("amount must be positive");
+        }
     }
 
     public Long getId() {

@@ -13,7 +13,7 @@
     <groupId>pl.wsb</groupId>
     <artifactId>wdtb-2026-backend-likely</artifactId>
     <!-- LAB 01: team index numbers -->
-    <version>1.0.0-113143-113139-000000</version>
+    <version>1.0.0-113143-113139</version>
     <name>WdTB-2026-Backend</name>
     <description>Team project for Introduction to Backend Technologies (WdTB)</description>
 
@@ -22,7 +22,7 @@
         <archunit.version>1.5.1</archunit.version>
         <springdoc.version>2.8.13</springdoc.version>
         <!-- Number of the lab whose project rules are active. -->
-        <lab>4</lab>
+        <lab>5</lab>
     </properties>
 
     <dependencies>

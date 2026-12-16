@@ -28,8 +28,8 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "trade")
-// The service (planned for LAB 04) will validate the input first.
-// The CHECK also stops writes that skip it (data.sql, manual SQL in the H2 console).
+// The constructor validates the same rules. The CHECK also stops writes that skip it, such as
+// data.sql or manual SQL.
 // amount <= shares because a share pays at most 1 point, so it cannot cost more.
 @Check(
         name = "ck_trade",
@@ -37,6 +37,8 @@ import java.time.LocalDateTime;
                 "shares >= 0.01 and amount > 0 and amount <= shares and price_after between 0 and"
                         + " 1")
 public class Trade {
+
+    private static final BigDecimal MIN_SHARES = new BigDecimal("0.01");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -59,9 +61,6 @@ public class Trade {
     private BigDecimal shares;
 
     // Cost is calculated once, at buy time.
-    //
-    // In the planned API the player gives an amount and pays exactly that, and
-    // we round the shares down to 4 places.
     @Column(name = "amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal amount;
 
@@ -85,6 +84,14 @@ public class Trade {
             BigDecimal amount,
             BigDecimal priceAfter,
             LocalDateTime createdAt) {
+        if (shares.compareTo(MIN_SHARES) < 0
+                || amount.signum() <= 0
+                || amount.compareTo(shares) > 0
+                || priceAfter.signum() < 0
+                || priceAfter.compareTo(BigDecimal.ONE) > 0) {
+            throw new IllegalArgumentException("trade violates ck_trade");
+        }
+
         this.question = question;
         this.wallet = wallet;
         this.side = side;

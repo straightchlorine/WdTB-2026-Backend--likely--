@@ -11,7 +11,9 @@ import java.util.List;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
 
-    // Authors with at least one question in the given status. Each author once (distinct).
+    List<UserAccount> findAllByOrderByDisplayNameAscIdAsc();
+
+    // Authors with at least one question in the given status, each listed once.
     @Query(
             """
             select distinct a

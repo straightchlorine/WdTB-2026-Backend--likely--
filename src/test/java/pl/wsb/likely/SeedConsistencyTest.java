@@ -13,6 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import pl.wsb.likely.market.application.Lmsr;
+import pl.wsb.likely.market.entity.LmsrState;
+import pl.wsb.likely.market.entity.Outcome;
 import pl.wsb.likely.market.entity.Wallet;
 
 import java.math.BigDecimal;
@@ -27,16 +30,12 @@ import java.util.stream.Stream;
  * others (shares, balances, prices, Brier) and typed in by hand, so they are easy to break when
  * editing.
  *
- * <p>Rules that span several tables cannot be written as a CHECK in the database. In the app the
- * services will enforce them (LAB 04). Here we check them on the seed data. Each query returns the
- * rows that break the rule, so a correct seed gives an empty list.
+ * <p>Rules that span several tables cannot be written as a CHECK in the database, so they are
+ * checked here on the seed data. Each query returns the rows that break its rule, so a correct seed
+ * gives an empty list.
  */
 @DataJpaTest
 class SeedConsistencyTest {
-
-    // Indexes into the array of shares sold on each side of the market.
-    private static final int YES = 0;
-    private static final int NO = 1;
 
     @Autowired private JdbcTemplate jdbc;
 
@@ -109,8 +108,8 @@ class SeedConsistencyTest {
                         join question q on q.id = t.question_id
                         where t.created_at < q.created_at or t.created_at >= q.close_at
                         """),
-                // True only right after start. In the running app the LAB 06 job sets the CLOSED
-                // status.
+                // Holds only right after start. Once the clock passes a close_at, a question stored
+                // as OPEN is stale.
                 arguments(
                         "status OPEN/CLOSED matches close_at",
                         """
@@ -164,7 +163,7 @@ class SeedConsistencyTest {
     @Test
     @DisplayName("Cost and price of every trade match the rebuilt LMSR market")
     void tradeAmountsAndPricesMatchLmsr() {
-        Map<Long, double[]> marketByQuestion = new HashMap<>();
+        Map<Long, LmsrState> marketByQuestion = new HashMap<>();
         List<Map<String, Object>> trades =
                 jdbc.queryForList(
                         """
@@ -174,29 +173,25 @@ class SeedConsistencyTest {
                         """);
 
         for (Map<String, Object> t : trades) {
-            double b = ((BigDecimal) t.get("liquidity_b")).doubleValue();
-            BigDecimal shares = (BigDecimal) t.get("shares");
-            double[] sharesSold =
+            LmsrState market =
                     marketByQuestion.computeIfAbsent(
-                            (Long) t.get("question_id"), id -> new double[2]);
-            double costBefore = lmsrCost(b, sharesSold[YES], sharesSold[NO]);
-            sharesSold["YES".equals(t.get("side").toString()) ? YES : NO] += shares.doubleValue();
+                            (Long) t.get("question_id"),
+                            id -> new LmsrState((BigDecimal) t.get("liquidity_b")));
+            Outcome side = Outcome.valueOf(t.get("side").toString());
+            BigDecimal shares = (BigDecimal) t.get("shares");
 
-            // The cost never exceeds the number of shares (each pays at most 1), but CEILING could
-            // push it slightly over.
-            BigDecimal expectedAmount =
-                    BigDecimal.valueOf(lmsrCost(b, sharesSold[YES], sharesSold[NO]) - costBefore)
-                            .setScale(4, RoundingMode.CEILING)
-                            .min(shares);
-            BigDecimal expectedPrice =
-                    BigDecimal.valueOf(lmsrPriceYes(b, sharesSold[YES], sharesSold[NO]))
-                            .setScale(6, RoundingMode.HALF_UP);
+            Lmsr.Quote quote = Lmsr.quote(market, side, shares);
+            market.add(side, shares);
+
             assertThat((BigDecimal) t.get("amount"))
                     .as("amount, trade %s", t.get("id"))
-                    .isEqualByComparingTo(expectedAmount);
+                    .isEqualByComparingTo(quote.cost());
             assertThat((BigDecimal) t.get("price_after"))
                     .as("price_after, trade %s", t.get("id"))
-                    .isEqualByComparingTo(expectedPrice);
+                    .isEqualByComparingTo(quote.probabilityAfter());
+            assertThat(Lmsr.probabilityYes(market))
+                    .as("price after the shares were added, trade %s", t.get("id"))
+                    .isEqualByComparingTo(quote.probabilityAfter());
         }
     }
 
@@ -214,8 +209,9 @@ class SeedConsistencyTest {
     }
 
     /**
-     * The forecast is the price after the player's last trade, clamped to 0.5 on the side of their
-     * net position. Brier is (forecast - result)^2, with result 1 for YES and 0 for NO.
+     * The forecast is the price after the player's last trade, at least 0.5 for a net YES player
+     * and at most 0.5 otherwise. Brier is (forecast - result)^2, with result 1 for YES and 0 for
+     * NO.
      */
     @Test
     @DisplayName("Forecast and Brier score follow the scoring rule")
@@ -252,18 +248,5 @@ class SeedConsistencyTest {
                     .as("brier, score %s", s.get("id"))
                     .isEqualByComparingTo(expectedBrier);
         }
-    }
-
-    // C(q) = b * ln(exp(qYes/b) + exp(qNo/b)). We subtract the maximum first so exp does not
-    // overflow a double.
-    private static double lmsrCost(double b, double yes, double no) {
-        double a = yes / b;
-        double c = no / b;
-        double m = Math.max(a, c);
-        return b * (m + Math.log(Math.exp(a - m) + Math.exp(c - m)));
-    }
-
-    private static double lmsrPriceYes(double b, double yes, double no) {
-        return 1 / (1 + Math.exp((no - yes) / b));
     }
 }
