@@ -16,8 +16,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import pl.wsb.likely.account.application.AccountService;
+import pl.wsb.likely.market.api.QuestionVolumeView;
 import pl.wsb.likely.market.api.StatusCountsView;
 import pl.wsb.likely.market.application.QuestionService;
+
+import java.math.BigDecimal;
+import java.util.List;
 
 @WebMvcTest(ReportController.class)
 class ReportControllerTest {
@@ -37,6 +41,22 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.closed").value(1))
                 .andExpect(jsonPath("$.resolved").value(3))
                 .andExpect(jsonPath("$.cancelled").value(1));
+    }
+
+    @Test
+    void volumeKeepsTheServiceOrderAndPlainAmounts() throws Exception {
+        when(questions.volumeByQuestion())
+                .thenReturn(
+                        List.of(
+                                new QuestionVolumeView("Rain?", 3, new BigDecimal("40.0000")),
+                                new QuestionVolumeView("Snow?", 1, new BigDecimal("5.0000"))));
+
+        mvc.perform(get("/api/reports/volume"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("Rain?"))
+                .andExpect(jsonPath("$[0].trades").value(3))
+                .andExpect(content().string(containsString("\"volume\":40.0000")))
+                .andExpect(jsonPath("$[1].title").value("Snow?"));
     }
 
     @Test

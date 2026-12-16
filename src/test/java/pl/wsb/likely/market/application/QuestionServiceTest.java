@@ -369,6 +369,41 @@ class QuestionServiceTest {
     }
 
     @Test
+    @Transactional
+    @DisplayName("Create trims the title, drops a blank description and defaults b to 100")
+    void create() {
+        Instant closeAt = clock.instant().plus(Duration.ofDays(10));
+
+        QuestionDetailView created =
+                questions.create(piotr, "  Will it rain?  ", "   ", closeAt, null);
+
+        assertThat(created.id()).isNotNull();
+        assertThat(created.title()).isEqualTo("Will it rain?");
+        assertThat(created.description()).isNull();
+        assertThat(created.status()).isEqualTo("OPEN");
+        assertThat(created.creatorId()).isEqualTo(piotr.id());
+        assertThat(created.creatorName()).isEqualTo("Piotr");
+        assertThat(created.liquidityB()).isEqualTo(new BigDecimal("100.0000"));
+        assertThat(created.sharesYes()).isEqualTo(new BigDecimal("0.0000"));
+        assertThat(created.probabilityYes()).isEqualByComparingTo("0.500000");
+        assertThat(created.volume()).isEqualTo(new BigDecimal("0.0000"));
+        assertThat(created.tradeCount()).isZero();
+        assertThat(created.canResolve()).isTrue();
+        assertThat(created.myPosition()).isNull();
+        assertThat(created.closeAt()).isEqualTo(closeAt);
+
+        QuestionDetailView again = questions.detail(created.id(), Optional.of(piotr));
+        assertThat(again.title()).isEqualTo("Will it rain?");
+        assertThat(again.canResolve()).isTrue();
+
+        QuestionDetailView custom =
+                questions.create(ola, "Custom b", "Some text", closeAt, new BigDecimal("250.5"));
+        assertThat(custom.liquidityB()).isEqualTo(new BigDecimal("250.5000"));
+        assertThat(custom.description()).isEqualTo("Some text");
+        assertThat(custom.canResolve()).isTrue();
+    }
+
+    @Test
     @DisplayName("Status counts on the seed, and after a close time passes")
     void statusCounts() {
         assertThat(questions.statusCounts()).isEqualTo(new StatusCountsView(2, 1, 3, 1));
